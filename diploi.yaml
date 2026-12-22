@@ -1,0 +1,91 @@
+diploiVersion: v1.0
+development:
+  env:
+    include:
+      - postgres.*
+      - minio.*
+components:
+  - name: api
+    identifier: api
+    folder: /apps/api
+    package: https://github.com/diploi/component-bun#v1.3.8
+    hosts:
+      - identifier: app
+        name: app
+        port: 3000
+    containerCommands:
+      developmentStart: bun run --watch src/index.ts
+    env:
+      include:
+        - postgres.DATABASE_URL
+        - minio.MINIO_ROOT_PASSWORD:S3_SECRET_ACCESS_KEY
+        - minio.MINIO_ROOT_USER:S3_ACCESS_KEY_ID
+        - minio.MINIO_ENDPOINT:S3_ENDPOINT
+        - name: S3_BUCKET
+          value: planner-attachments
+        - name: S3_REGION
+          value: us-east-1
+        - name: API_PORT
+          value: '3000'
+        - web.APP_ENDPOINT:APP_URL
+        - name: API_URL
+          value: '${APP_ENDPOINT}'
+  - name: worker
+    identifier: worker
+    folder: /apps/worker
+    package: https://github.com/diploi/component-bun#v1.3.8
+    containerCommands:
+      developmentStart: bun run --watch src/index.ts
+    env:
+      include:
+        - postgres.DATABASE_URL
+        - minio.MINIO_ROOT_PASSWORD:S3_SECRET_ACCESS_KEY
+        - minio.MINIO_ROOT_USER:S3_ACCESS_KEY_ID
+        - minio.MINIO_ENDPOINT:S3_ENDPOINT
+        - name: S3_BUCKET
+          value: planner-attachments
+        - name: S3_REGION
+          value: us-east-1
+  - name: bot
+    identifier: bot
+    folder: /apps/bot
+    package: https://github.com/diploi/component-bun#v1.3.8
+    containerCommands:
+      developmentStart: bun run --watch src/index.ts
+    env:
+      include:
+        - postgres.DATABASE_URL
+        - minio.*
+  - name: web
+    identifier: web
+    folder: /apps/web
+    package: https://github.com/diploi/component-bun#v1.3.8
+    hosts:
+      - identifier: app
+        name: app
+        port: 3001
+    containerCommands:
+      developmentStart: |
+        export DEV_ALLOWED_ORIGINS="$(printf '%s' "$APP_ENDPOINT" | sed -E 's#^https?://##' | sed -E 's#/.*##')"
+        rm -rf /app/apps/web/.next
+        mkdir -p /app/apps/web/.next/dev/static /tmp/itsaplan-next/cache /tmp/itsaplan-next/static-chunks /tmp/itsaplan-next/static-media
+        ln -s /tmp/itsaplan-next/cache /app/apps/web/.next/dev/cache
+        ln -s /tmp/itsaplan-next/static-chunks /app/apps/web/.next/dev/static/chunks
+        ln -s /tmp/itsaplan-next/static-media /app/apps/web/.next/dev/static/media
+        export NODE_PATH="/app/apps/web/.next/dev/node_modules:/app/apps/web/node_modules:/app/node_modules"
+        bun dev
+    env:
+      include:
+        - api.APP_ENDPOINT:API_URL
+        - api.APP_INTERNAL_ENDPOINT:SERVICE_URL_API
+        - name: PRIVACY_URL
+          value: ''
+        - name: TERMS_URL
+          value: ''
+addons:
+  - name: PostgreSQL
+    identifier: postgres
+    package: https://github.com/diploi/addon-postgres#v18.3-pgvector
+  - name: MinIO
+    identifier: minio
+    package: https://github.com/diploi/addon-minio#v2026-10-18
